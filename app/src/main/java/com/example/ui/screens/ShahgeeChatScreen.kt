@@ -47,10 +47,13 @@ import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AssistChip
@@ -104,20 +107,9 @@ import com.example.domain.ShahgeeModelCatalog
 import com.example.domain.StudioModelProfile
 import com.example.ui.ShahgeeChatMessage
 import com.example.ui.components.AiNoticeBanner
-import com.example.ui.theme.StudioAmber
-import com.example.ui.theme.StudioAmberDim
-import com.example.ui.theme.StudioBorder
-import com.example.ui.theme.StudioCard
-import com.example.ui.theme.StudioCardElevated
 import com.example.ui.theme.StudioCoral
-import com.example.ui.theme.StudioCyan
-import com.example.ui.theme.StudioCyanDim
 import com.example.ui.theme.StudioMint
-import com.example.ui.theme.StudioNight
-import com.example.ui.theme.StudioNightTop
-import com.example.ui.theme.StudioTextMuted
-import com.example.ui.theme.StudioTextPrimary
-import com.example.ui.theme.StudioTextSecondary
+import com.example.ui.theme.StudioTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -131,6 +123,8 @@ fun ShahgeeChatScreen(
     hasLocalServer: Boolean,
     selectedModelId: String,
     mergedMemberIds: Set<String>,
+    useAliHologram: Boolean,
+    isPlayingAliVoice: Boolean,
     isSpeechAvailable: Boolean,
     preferredLocaleTag: String,
     savedBanner: String?,
@@ -138,10 +132,12 @@ fun ShahgeeChatScreen(
     onSelectModel: (String) -> Unit,
     onSendMessage: (String) -> Unit,
     onSpeakInputClick: () -> Unit,
+    onToggleAliVoiceClick: () -> Unit,
     onReadAloud: (String) -> Unit,
     onSaveMessageToMemory: (ShahgeeChatMessage) -> Unit,
     onClearChat: () -> Unit,
-    onClearSavedBanner: () -> Unit
+    onClearSavedBanner: () -> Unit,
+    onOpenVoiceSettingsClick: () -> Unit = {}
 ) {
     var inputText by rememberSaveable { mutableStateOf("") }
     var isVoiceInputMode by rememberSaveable { mutableStateOf(false) }
@@ -149,6 +145,7 @@ fun ShahgeeChatScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val activeProfile = ShahgeeModelCatalog.findById(selectedModelId)
     val isAnyLiveEngine = isLiveGeminiEnabled || hasLocalServer
+    val palette = StudioTheme.palette
 
     LaunchedEffect(messages.size, isGenerating) {
         val targetIndex = if (isGenerating) messages.size else (messages.size - 1)
@@ -176,7 +173,7 @@ fun ShahgeeChatScreen(
         modifier = Modifier
             .fillMaxSize()
             .imePadding(),
-        containerColor = StudioNight,
+        containerColor = palette.night,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
@@ -187,19 +184,25 @@ fun ShahgeeChatScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.img_shahgee_hologram_1795295913720),
-                            contentDescription = "Shahgee avatar",
+                            painter = painterResource(
+                                id = if (useAliHologram) {
+                                    R.drawable.img_ali_hologram
+                                } else {
+                                    R.drawable.img_shahgee_hologram_1795295913720
+                                }
+                            ),
+                            contentDescription = if (useAliHologram) "Ali Hologram avatar" else "Shahgee avatar",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .border(1.dp, StudioCyan, CircleShape)
+                                .border(1.dp, palette.darkPrimary, CircleShape)
                         )
                         Column {
                             Text(
                                 text = ShahgeeConfig.defaultPersona.assistantName.uppercase(),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = StudioTextPrimary
+                                color = palette.darkTextPrimary
                             )
                             Text(
                                 text = buildString {
@@ -214,7 +217,7 @@ fun ShahgeeChatScreen(
                                     append(if (isAnyLiveEngine) "LIVE" else "Sample")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isAnyLiveEngine) StudioMint else StudioAmber
+                                color = if (isAnyLiveEngine) StudioMint else palette.darkSecondary
                             )
                         }
                     }
@@ -229,11 +232,35 @@ fun ShahgeeChatScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back to Dashboard",
-                            tint = StudioCyan
+                            tint = palette.darkPrimary
                         )
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = onToggleAliVoiceClick,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("chat_ali_voice_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isPlayingAliVoice) Icons.Rounded.Stop else Icons.Rounded.GraphicEq,
+                            contentDescription = if (isPlayingAliVoice) "Stop Ali Voice" else "Play Ali Voice",
+                            tint = if (isPlayingAliVoice) palette.darkSecondary else palette.darkPrimary
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenVoiceSettingsClick,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("chat_voice_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Open Voice Settings",
+                            tint = palette.darkTextSecondary
+                        )
+                    }
                     IconButton(
                         onClick = onClearChat,
                         modifier = Modifier
@@ -243,18 +270,18 @@ fun ShahgeeChatScreen(
                         Icon(
                             imageVector = Icons.Rounded.DeleteSweep,
                             contentDescription = "Clear conversation",
-                            tint = StudioTextSecondary
+                            tint = palette.darkTextSecondary
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = StudioNightTop)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.nightTop)
             )
         }
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(StudioNightTop, StudioNight)))
+                .background(Brush.verticalGradient(listOf(palette.nightTop, palette.night)))
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -272,7 +299,12 @@ fun ShahgeeChatScreen(
                 ) {
                     items(ShahgeeModelCatalog.all, key = { it.id }) { model ->
                         val isSelected = model.id == selectedModelId
-                        val visual = resolveModelVisualIdentity(model.shortBadge, isError = false)
+                        val visual = resolveModelVisualIdentity(
+                            modelBadge = model.shortBadge,
+                            isError = false,
+                            primaryAccent = palette.darkPrimary,
+                            secondaryAccent = palette.darkSecondary
+                        )
                         FilterChip(
                             selected = isSelected,
                             onClick = { onSelectModel(model.id) },
@@ -283,7 +315,7 @@ fun ShahgeeChatScreen(
                                 Icon(
                                     imageVector = visual.icon,
                                     contentDescription = null,
-                                    tint = if (isSelected) visual.accentColor else StudioTextMuted,
+                                    tint = if (isSelected) visual.accentColor else palette.darkTextMuted,
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
@@ -294,15 +326,15 @@ fun ShahgeeChatScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = StudioCard,
-                                labelColor = StudioTextSecondary,
+                                containerColor = palette.card,
+                                labelColor = palette.darkTextSecondary,
                                 selectedContainerColor = visual.accentColor.copy(alpha = 0.18f),
                                 selectedLabelColor = visual.accentColor
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = isSelected,
-                                borderColor = StudioBorder,
+                                borderColor = palette.darkBorder,
                                 selectedBorderColor = visual.accentColor.copy(alpha = 0.85f)
                             )
                         )
@@ -327,6 +359,7 @@ fun ShahgeeChatScreen(
                     items(messages, key = { it.id }) { msg ->
                         ChatBubbleItem(
                             message = msg,
+                            useAliHologram = useAliHologram,
                             onReadAloud = { onReadAloud(msg.text) },
                             onSaveToMemory = { onSaveMessageToMemory(msg) }
                         )
@@ -341,7 +374,7 @@ fun ShahgeeChatScreen(
                                 Text(
                                     text = "SUGGESTED STARTERS",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = StudioAmber
+                                    color = palette.darkSecondary
                                 )
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -357,13 +390,13 @@ fun ShahgeeChatScreen(
                                                 Text(
                                                     text = prompt,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = StudioTextPrimary
+                                                    color = palette.darkTextPrimary
                                                 )
                                             },
                                             colors = AssistChipDefaults.assistChipColors(
-                                                containerColor = StudioCardElevated
+                                                containerColor = palette.cardElevated
                                             ),
-                                            border = BorderStroke(1.dp, StudioBorder)
+                                            border = BorderStroke(1.dp, palette.darkBorder)
                                         )
                                     }
                                 }
@@ -373,14 +406,17 @@ fun ShahgeeChatScreen(
 
                     if (isGenerating) {
                         item(key = "typing_indicator") {
-                            ShahgeeTypingIndicator(activeProfile = activeProfile)
+                            ShahgeeTypingIndicator(
+                                activeProfile = activeProfile,
+                                useAliHologram = useAliHologram
+                            )
                         }
                     }
                 }
 
                 Surface(
-                    color = StudioNightTop.copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, StudioBorder.copy(alpha = 0.55f))
+                    color = palette.nightTop.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, palette.darkBorder.copy(alpha = 0.55f))
                 ) {
                     Column(
                         modifier = Modifier
@@ -404,7 +440,7 @@ fun ShahgeeChatScreen(
                                     "TEXT MODE"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isVoiceInputMode) StudioCyan else StudioTextMuted
+                                color = if (isVoiceInputMode) palette.darkPrimary else palette.darkTextMuted
                             )
                         }
 
@@ -434,19 +470,19 @@ fun ShahgeeChatScreen(
                                         placeholder = {
                                             Text(
                                                 text = "Message Shahgee...",
-                                                color = StudioTextMuted,
+                                                color = palette.darkTextMuted,
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                         },
                                         maxLines = 4,
                                         shape = RoundedCornerShape(16.dp),
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedContainerColor = StudioCard,
-                                            unfocusedContainerColor = StudioCard,
-                                            focusedBorderColor = StudioCyan,
-                                            unfocusedBorderColor = StudioBorder,
-                                            focusedTextColor = StudioTextPrimary,
-                                            unfocusedTextColor = StudioTextPrimary
+                                            focusedContainerColor = palette.card,
+                                            unfocusedContainerColor = palette.card,
+                                            focusedBorderColor = palette.darkPrimary,
+                                            unfocusedBorderColor = palette.darkBorder,
+                                            focusedTextColor = palette.darkTextPrimary,
+                                            unfocusedTextColor = palette.darkTextPrimary
                                         ),
                                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                         keyboardActions = KeyboardActions(
@@ -472,8 +508,8 @@ fun ShahgeeChatScreen(
                                             .testTag("shahgee_chat_send_button"),
                                         shape = RoundedCornerShape(15.dp),
                                         colors = IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = StudioCyan,
-                                            contentColor = StudioNight
+                                            containerColor = palette.darkPrimary,
+                                            contentColor = palette.night
                                         )
                                     ) {
                                         Icon(
@@ -496,10 +532,11 @@ private fun InputModeToggleRow(
     isVoiceMode: Boolean,
     onSelectMode: (Boolean) -> Unit
 ) {
+    val palette = StudioTheme.palette
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = StudioCard,
-        border = BorderStroke(1.dp, StudioBorder.copy(alpha = 0.7f)),
+        color = palette.card,
+        border = BorderStroke(1.dp, palette.darkBorder.copy(alpha = 0.7f)),
         modifier = Modifier.testTag("chat_input_mode_toggle")
     ) {
         Row(
@@ -509,7 +546,7 @@ private fun InputModeToggleRow(
             Surface(
                 onClick = { onSelectMode(false) },
                 shape = RoundedCornerShape(11.dp),
-                color = if (!isVoiceMode) StudioCyan.copy(alpha = 0.2f) else StudioCard,
+                color = if (!isVoiceMode) palette.darkPrimary.copy(alpha = 0.2f) else palette.card,
                 modifier = Modifier
                     .heightIn(min = 40.dp)
                     .testTag("mode_toggle_text")
@@ -522,13 +559,13 @@ private fun InputModeToggleRow(
                     Icon(
                         imageVector = Icons.Rounded.Keyboard,
                         contentDescription = "Text input mode",
-                        tint = if (!isVoiceMode) StudioCyan else StudioTextMuted,
+                        tint = if (!isVoiceMode) palette.darkPrimary else palette.darkTextMuted,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Text",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (!isVoiceMode) StudioCyan else StudioTextSecondary
+                        color = if (!isVoiceMode) palette.darkPrimary else palette.darkTextSecondary
                     )
                 }
             }
@@ -536,7 +573,7 @@ private fun InputModeToggleRow(
             Surface(
                 onClick = { onSelectMode(true) },
                 shape = RoundedCornerShape(11.dp),
-                color = if (isVoiceMode) StudioCyan.copy(alpha = 0.2f) else StudioCard,
+                color = if (isVoiceMode) palette.darkPrimary.copy(alpha = 0.2f) else palette.card,
                 modifier = Modifier
                     .heightIn(min = 40.dp)
                     .testTag("mode_toggle_voice")
@@ -549,13 +586,13 @@ private fun InputModeToggleRow(
                     Icon(
                         imageVector = Icons.Rounded.Mic,
                         contentDescription = "Voice input mode",
-                        tint = if (isVoiceMode) StudioCyan else StudioTextMuted,
+                        tint = if (isVoiceMode) palette.darkPrimary else palette.darkTextMuted,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Voice",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isVoiceMode) StudioCyan else StudioTextSecondary
+                        color = if (isVoiceMode) palette.darkPrimary else palette.darkTextSecondary
                     )
                 }
             }
@@ -570,6 +607,7 @@ private fun VoiceInputPanel(
     onSpeakClick: () -> Unit,
     onSwitchToText: () -> Unit
 ) {
+    val palette = StudioTheme.palette
     val transition = rememberInfiniteTransition(label = "voice_mic_pulse")
     val pulseScale by transition.animateFloat(
         initialValue = 1.0f,
@@ -583,8 +621,8 @@ private fun VoiceInputPanel(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = StudioCard,
-        border = BorderStroke(1.dp, StudioCyan.copy(alpha = 0.35f)),
+        color = palette.card,
+        border = BorderStroke(1.dp, palette.darkPrimary.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("voice_input_panel")
@@ -601,8 +639,8 @@ private fun VoiceInputPanel(
                 enabled = !isGenerating,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = StudioCyan,
-                    contentColor = StudioNight
+                    containerColor = palette.darkPrimary,
+                    contentColor = palette.night
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -633,7 +671,7 @@ private fun VoiceInputPanel(
                     onClick = onSwitchToText,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Use Text", color = StudioAmber)
+                    Text("Use Text", color = palette.darkSecondary)
                 }
             }
         }
@@ -652,7 +690,9 @@ private val QwenViolet = Color(0xFFC084FC)
 
 private fun resolveModelVisualIdentity(
     modelBadge: String,
-    isError: Boolean
+    isError: Boolean,
+    primaryAccent: Color,
+    secondaryAccent: Color
 ): ModelVisualIdentity {
     if (isError) {
         return ModelVisualIdentity(
@@ -666,38 +706,38 @@ private fun resolveModelVisualIdentity(
     val normalized = modelBadge.uppercase()
     return when {
         normalized.contains("FUSION") -> ModelVisualIdentity(
-            accentColor = StudioAmber,
-            secondaryColor = StudioCyan,
+            accentColor = secondaryAccent,
+            secondaryColor = primaryAccent,
             icon = Icons.Rounded.AutoAwesome,
             displayBadge = modelBadge
         )
         normalized.contains("GEMMA") -> ModelVisualIdentity(
             accentColor = StudioMint,
-            secondaryColor = StudioCyan,
+            secondaryColor = primaryAccent,
             icon = Icons.Rounded.Bolt,
             displayBadge = "GEMMA 3"
         )
         normalized.contains("DOLPHIN") -> ModelVisualIdentity(
             accentColor = DolphinBlue,
-            secondaryColor = StudioCyan,
+            secondaryColor = primaryAccent,
             icon = Icons.Rounded.Waves,
             displayBadge = "DOLPHIN 2.9"
         )
         normalized.contains("QWEN") -> ModelVisualIdentity(
             accentColor = QwenViolet,
-            secondaryColor = StudioCyan,
+            secondaryColor = primaryAccent,
             icon = Icons.Rounded.Code,
             displayBadge = "QWEN 2.5"
         )
         normalized.contains("GEMINI") -> ModelVisualIdentity(
-            accentColor = StudioCyan,
+            accentColor = primaryAccent,
             secondaryColor = StudioMint,
             icon = Icons.Rounded.Psychology,
             displayBadge = "GEMINI"
         )
         else -> ModelVisualIdentity(
-            accentColor = StudioCyan,
-            secondaryColor = StudioAmber,
+            accentColor = primaryAccent,
+            secondaryColor = secondaryAccent,
             icon = Icons.Rounded.AutoAwesome,
             displayBadge = modelBadge.ifBlank { "SHAHGEE" }
         )
@@ -706,19 +746,27 @@ private fun resolveModelVisualIdentity(
 
 @Composable
 private fun ShahgeeAvatarIndicator(
-    accentColor: Color = StudioCyan,
-    secondaryColor: Color = StudioAmber,
+    useAliHologram: Boolean = true,
+    accentColor: Color = StudioTheme.palette.darkPrimary,
+    secondaryColor: Color = StudioTheme.palette.darkSecondary,
     isActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val palette = StudioTheme.palette
     Box(
         modifier = modifier
             .size(36.dp)
             .testTag("shahgee_avatar_indicator")
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_shahgee_hologram_1795295913720),
-            contentDescription = "Shahgee avatar",
+            painter = painterResource(
+                id = if (useAliHologram) {
+                    R.drawable.img_ali_hologram
+                } else {
+                    R.drawable.img_shahgee_hologram_1795295913720
+                }
+            ),
+            contentDescription = if (useAliHologram) "Ali Hologram avatar" else "Shahgee avatar",
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
@@ -734,8 +782,8 @@ private fun ShahgeeAvatarIndicator(
                 .align(Alignment.BottomEnd)
                 .size(10.dp)
                 .clip(CircleShape)
-                .background(if (isActive) StudioAmber else accentColor)
-                .border(1.5.dp, StudioNight, CircleShape)
+                .background(if (isActive) palette.darkSecondary else accentColor)
+                .border(1.5.dp, palette.night, CircleShape)
         )
     }
 }
@@ -744,19 +792,20 @@ private fun ShahgeeAvatarIndicator(
 private fun UserAvatarIndicator(
     modifier: Modifier = Modifier
 ) {
+    val palette = StudioTheme.palette
     Surface(
         modifier = modifier
             .size(36.dp)
             .testTag("user_avatar_indicator"),
         shape = CircleShape,
-        color = StudioCyanDim.copy(alpha = 0.85f),
-        border = BorderStroke(1.5.dp, StudioCyan.copy(alpha = 0.8f))
+        color = palette.darkPrimaryDim.copy(alpha = 0.85f),
+        border = BorderStroke(1.5.dp, palette.darkPrimary.copy(alpha = 0.8f))
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Rounded.Person,
                 contentDescription = "User avatar",
-                tint = StudioCyan,
+                tint = palette.darkPrimary,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -765,9 +814,16 @@ private fun UserAvatarIndicator(
 
 @Composable
 private fun ShahgeeTypingIndicator(
-    activeProfile: StudioModelProfile
+    activeProfile: StudioModelProfile,
+    useAliHologram: Boolean
 ) {
-    val visual = resolveModelVisualIdentity(activeProfile.shortBadge, isError = false)
+    val palette = StudioTheme.palette
+    val visual = resolveModelVisualIdentity(
+        modelBadge = activeProfile.shortBadge,
+        isError = false,
+        primaryAccent = palette.darkPrimary,
+        secondaryAccent = palette.darkSecondary
+    )
     val transition = rememberInfiniteTransition(label = "shahgee_typing")
     val dotOffsets = List(3) { index ->
         transition.animateFloat(
@@ -808,6 +864,7 @@ private fun ShahgeeTypingIndicator(
         verticalAlignment = Alignment.Bottom
     ) {
         ShahgeeAvatarIndicator(
+            useAliHologram = useAliHologram,
             accentColor = visual.accentColor,
             secondaryColor = visual.secondaryColor,
             isActive = true
@@ -820,7 +877,7 @@ private fun ShahgeeTypingIndicator(
                 bottomStart = 4.dp,
                 bottomEnd = 18.dp
             ),
-            color = StudioCardElevated,
+            color = palette.cardElevated,
             border = BorderStroke(1.dp, visual.accentColor.copy(alpha = 0.55f))
         ) {
             Row(
@@ -865,14 +922,26 @@ private fun ShahgeeTypingIndicator(
 @Composable
 private fun ChatBubbleItem(
     message: ShahgeeChatMessage,
+    useAliHologram: Boolean,
     onReadAloud: () -> Unit,
     onSaveToMemory: () -> Unit
 ) {
+    val palette = StudioTheme.palette
     val formattedTime = remember(message.timestampMillis) {
         SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(message.timestampMillis))
     }
-    val modelVisual = remember(message.modelBadge, message.isError) {
-        resolveModelVisualIdentity(message.modelBadge, message.isError)
+    val modelVisual = remember(
+        message.modelBadge,
+        message.isError,
+        palette.darkPrimary,
+        palette.darkSecondary
+    ) {
+        resolveModelVisualIdentity(
+            modelBadge = message.modelBadge,
+            isError = message.isError,
+            primaryAccent = palette.darkPrimary,
+            secondaryAccent = palette.darkSecondary
+        )
     }
 
     val bubbleShape = RoundedCornerShape(
@@ -885,29 +954,29 @@ private fun ChatBubbleItem(
     val bubbleBrush = if (message.isUser) {
         Brush.linearGradient(
             colors = listOf(
-                StudioCyanDim.copy(alpha = 0.78f),
-                StudioCardElevated
+                palette.darkPrimaryDim.copy(alpha = 0.78f),
+                palette.cardElevated
             )
         )
     } else if (message.isError) {
         Brush.linearGradient(
             colors = listOf(
                 StudioCoral.copy(alpha = 0.16f),
-                StudioCard
+                palette.card
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
                 modelVisual.accentColor.copy(alpha = 0.12f),
-                StudioCardElevated,
-                StudioCard
+                palette.cardElevated,
+                palette.card
             )
         )
     }
 
     val borderColor = when {
-        message.isUser -> StudioCyan.copy(alpha = 0.6f)
+        message.isUser -> palette.darkPrimary.copy(alpha = 0.6f)
         message.isError -> StudioCoral.copy(alpha = 0.75f)
         else -> modelVisual.accentColor.copy(alpha = 0.48f)
     }
@@ -919,6 +988,7 @@ private fun ChatBubbleItem(
     ) {
         if (!message.isUser) {
             ShahgeeAvatarIndicator(
+                useAliHologram = useAliHologram,
                 accentColor = modelVisual.accentColor,
                 secondaryColor = modelVisual.secondaryColor
             )
@@ -975,7 +1045,7 @@ private fun ChatBubbleItem(
                                 text = if (message.isUser) "YOU" else "SHAHGEE",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (message.isUser) StudioCyan else modelVisual.accentColor
+                                color = if (message.isUser) palette.darkPrimary else modelVisual.accentColor
                             )
                             if (!message.isUser) {
                                 Surface(
@@ -1012,13 +1082,13 @@ private fun ChatBubbleItem(
                             if (!message.isUser && message.isSample) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = StudioAmberDim.copy(alpha = 0.7f),
-                                    border = BorderStroke(1.dp, StudioAmber.copy(alpha = 0.4f))
+                                    color = palette.darkSecondaryDim.copy(alpha = 0.7f),
+                                    border = BorderStroke(1.dp, palette.darkSecondary.copy(alpha = 0.4f))
                                 ) {
                                     Text(
                                         text = "SAMPLE",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = StudioAmber,
+                                        color = palette.darkSecondary,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
@@ -1030,7 +1100,7 @@ private fun ChatBubbleItem(
                         Text(
                             text = formattedTime,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (message.isUser) StudioTextSecondary else StudioTextMuted,
+                            color = if (message.isUser) palette.darkTextSecondary else palette.darkTextMuted,
                             modifier = Modifier.testTag("chat_timestamp_${message.id}")
                         )
                     }
@@ -1038,7 +1108,7 @@ private fun ChatBubbleItem(
                     Text(
                         text = message.text,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (message.isError) MaterialTheme.colorScheme.error else StudioTextPrimary
+                        color = if (message.isError) MaterialTheme.colorScheme.error else palette.darkTextPrimary
                     )
 
                     if (!message.isUser && !message.isError) {
@@ -1074,13 +1144,13 @@ private fun ChatBubbleItem(
                                 Icon(
                                     imageVector = Icons.Rounded.BookmarkAdd,
                                     contentDescription = "Save to Memory",
-                                    tint = StudioAmber,
+                                    tint = palette.darkSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = "Save",
-                                    color = StudioAmber,
+                                    color = palette.darkSecondary,
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }

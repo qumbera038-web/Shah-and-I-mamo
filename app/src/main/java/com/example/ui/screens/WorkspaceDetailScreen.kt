@@ -31,13 +31,18 @@ import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -84,22 +89,15 @@ import com.example.data.local.MemoryEntity
 import com.example.data.local.StudioSettings
 import com.example.domain.ShahgeeConfig
 import com.example.domain.ShahgeeModelCatalog
+import com.example.domain.VoiceProfileCatalog
+import com.example.domain.WorkspaceCatalog
 import com.example.domain.WorkspaceKind
 import com.example.domain.WorkspaceModule
 import com.example.ui.AiUiState
 import com.example.ui.components.AiNoticeBanner
 import com.example.ui.components.AiResponseCard
-import com.example.ui.theme.StudioAmber
-import com.example.ui.theme.StudioBorder
-import com.example.ui.theme.StudioCard
-import com.example.ui.theme.StudioCardElevated
-import com.example.ui.theme.StudioCyan
 import com.example.ui.theme.StudioMint
-import com.example.ui.theme.StudioNight
-import com.example.ui.theme.StudioNightTop
-import com.example.ui.theme.StudioTextMuted
-import com.example.ui.theme.StudioTextPrimary
-import com.example.ui.theme.StudioTextSecondary
+import com.example.ui.theme.StudioTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,6 +113,8 @@ fun WorkspaceDetailScreen(
     isScanningLocalServer: Boolean,
     isSpeechAvailable: Boolean,
     isLiveGeminiEnabled: Boolean,
+    isPlayingAliVoice: Boolean,
+    cachedWorkspaceCount: Int = 0,
     onBack: () -> Unit,
     onSpeakClick: () -> Unit,
     onSubmitPrompt: (String) -> Unit,
@@ -125,6 +125,8 @@ fun WorkspaceDetailScreen(
     onDeleteMemory: (Long) -> Unit,
     onSetAutoSpeak: (Boolean) -> Unit,
     onSetHologramPulse: (Boolean) -> Unit,
+    onSetUseAliHologram: (Boolean) -> Unit,
+    onToggleAliVoiceClick: () -> Unit,
     onSetPreferredLocale: (String) -> Unit,
     onSaveBrainDirective: (String) -> Unit,
     onResetBrainDirective: () -> Unit,
@@ -134,8 +136,13 @@ fun WorkspaceDetailScreen(
     onScanLocalServer: (String) -> Unit,
     onPinStudioToHome: () -> Unit,
     onPinChatToHome: () -> Unit,
-    onClearSavedBanner: () -> Unit
+    onClearSavedBanner: () -> Unit,
+    onOpenVoiceSettingsClick: () -> Unit = {},
+    onClearWorkspaceCache: () -> Unit = {},
+    onSyncWorkspaceCache: () -> Unit = {},
+    onSetDynamicWorkspacePalette: (Boolean) -> Unit = {}
 ) {
+    val palette = StudioTheme.palette
     val snackbarHostState = remember { SnackbarHostState() }
     var showAddMemoryDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -148,7 +155,7 @@ fun WorkspaceDetailScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = StudioNight,
+        containerColor = palette.night,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
@@ -158,12 +165,12 @@ fun WorkspaceDetailScreen(
                         Text(
                             text = module.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = StudioTextPrimary
+                            color = palette.darkTextPrimary
                         )
                         Text(
-                            text = "${module.shortTag} • ${module.category}",
+                            text = "${module.shortTag} • ${module.category} • ${palette.paletteName}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = StudioAmber
+                            color = palette.darkSecondary
                         )
                     }
                 },
@@ -177,12 +184,12 @@ fun WorkspaceDetailScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back to Studio",
-                            tint = StudioCyan
+                            tint = palette.darkPrimary
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = StudioNightTop
+                    containerColor = palette.nightTop
                 )
             )
         },
@@ -190,8 +197,8 @@ fun WorkspaceDetailScreen(
             if (module.kind == WorkspaceKind.MEMORY_VAULT) {
                 FloatingActionButton(
                     onClick = { showAddMemoryDialog = true },
-                    containerColor = StudioCyan,
-                    contentColor = StudioNight,
+                    containerColor = palette.darkPrimary,
+                    contentColor = palette.night,
                     modifier = Modifier.testTag("add_memory_fab")
                 ) {
                     Icon(
@@ -205,7 +212,7 @@ fun WorkspaceDetailScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(StudioNightTop, StudioNight)))
+                .background(Brush.verticalGradient(listOf(palette.nightTop, palette.night)))
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -249,11 +256,19 @@ fun WorkspaceDetailScreen(
                             settings = settings,
                             isSpeechAvailable = isSpeechAvailable,
                             isLiveGeminiEnabled = isLiveGeminiEnabled,
+                            isPlayingAliVoice = isPlayingAliVoice,
+                            cachedWorkspaceCount = cachedWorkspaceCount,
                             onSetAutoSpeak = onSetAutoSpeak,
                             onSetHologramPulse = onSetHologramPulse,
+                            onSetUseAliHologram = onSetUseAliHologram,
+                            onToggleAliVoiceClick = onToggleAliVoiceClick,
                             onSetPreferredLocale = onSetPreferredLocale,
                             onPinStudioToHome = onPinStudioToHome,
-                            onPinChatToHome = onPinChatToHome
+                            onPinChatToHome = onPinChatToHome,
+                            onOpenVoiceSettingsClick = onOpenVoiceSettingsClick,
+                            onClearWorkspaceCache = onClearWorkspaceCache,
+                            onSyncWorkspaceCache = onSyncWorkspaceCache,
+                            onSetDynamicWorkspacePalette = onSetDynamicWorkspacePalette
                         )
                     }
                 }
@@ -294,6 +309,7 @@ private fun InteractiveWorkspaceContent(
     onSaveLocalServerUrl: (String) -> Unit,
     onScanLocalServer: (String) -> Unit
 ) {
+    val palette = StudioTheme.palette
     var prompt by rememberSaveable(module.id) { mutableStateOf("") }
     val isAnyLiveEngine = isLiveGeminiEnabled || settings.localServerUrl.isNotBlank()
 
@@ -305,8 +321,8 @@ private fun InteractiveWorkspaceContent(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = StudioCard),
-                border = BorderStroke(1.dp, StudioBorder)
+                colors = CardDefaults.cardColors(containerColor = palette.card),
+                border = BorderStroke(1.dp, palette.darkBorder)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -319,24 +335,24 @@ private fun InteractiveWorkspaceContent(
                         Icon(
                             imageVector = module.icon,
                             contentDescription = null,
-                            tint = StudioCyan,
+                            tint = palette.darkPrimary,
                             modifier = Modifier.size(24.dp)
                         )
                         Text(
                             text = "Workspace Brief",
                             style = MaterialTheme.typography.titleMedium,
-                            color = StudioTextPrimary
+                            color = palette.darkTextPrimary
                         )
                     }
                     Text(
                         text = module.summary,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = StudioTextSecondary
+                        color = palette.darkTextSecondary
                     )
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = StudioNight.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, StudioBorder.copy(alpha = 0.6f))
+                        color = palette.night.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, palette.darkBorder.copy(alpha = 0.6f))
                     ) {
                         Row(
                             modifier = Modifier.padding(10.dp),
@@ -352,7 +368,7 @@ private fun InteractiveWorkspaceContent(
                             Text(
                                 text = module.safetyNote,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = StudioTextSecondary
+                                color = palette.darkTextSecondary
                             )
                         }
                     }
@@ -395,7 +411,7 @@ private fun InteractiveWorkspaceContent(
                     Text(
                         text = "QUICK PROMPTS",
                         style = MaterialTheme.typography.labelMedium,
-                        color = StudioAmber
+                        color = palette.darkSecondary
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -414,13 +430,13 @@ private fun InteractiveWorkspaceContent(
                                     Text(
                                         text = suggestion,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = StudioTextPrimary
+                                        color = palette.darkTextPrimary
                                     )
                                 },
                                 colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = StudioCardElevated
+                                    containerColor = palette.cardElevated
                                 ),
-                                border = BorderStroke(1.dp, StudioBorder)
+                                border = BorderStroke(1.dp, palette.darkBorder)
                             )
                         }
                     }
@@ -441,12 +457,12 @@ private fun InteractiveWorkspaceContent(
                     maxLines = 5,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = StudioCard,
-                        unfocusedContainerColor = StudioCard,
-                        focusedBorderColor = StudioCyan,
-                        unfocusedBorderColor = StudioBorder,
-                        focusedTextColor = StudioTextPrimary,
-                        unfocusedTextColor = StudioTextPrimary
+                        focusedContainerColor = palette.card,
+                        unfocusedContainerColor = palette.card,
+                        focusedBorderColor = palette.darkPrimary,
+                        unfocusedBorderColor = palette.darkBorder,
+                        focusedTextColor = palette.darkTextPrimary,
+                        unfocusedTextColor = palette.darkTextPrimary
                     )
                 )
 
@@ -487,7 +503,7 @@ private fun InteractiveWorkspaceContent(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = StudioNight
+                                color = palette.night
                             )
                             Spacer(Modifier.width(8.dp))
                             Text("Thinking...")
@@ -546,6 +562,7 @@ private fun ModelMergeStudioCard(
     onSaveLocalServerUrl: (String) -> Unit,
     onScanLocalServer: (String) -> Unit
 ) {
+    val palette = StudioTheme.palette
     var serverUrlDraft by remember(settings.localServerUrl) {
         mutableStateOf(settings.localServerUrl)
     }
@@ -555,8 +572,8 @@ private fun ModelMergeStudioCard(
             .fillMaxWidth()
             .testTag("model_merge_studio_card"),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = StudioCardElevated),
-        border = BorderStroke(1.dp, StudioAmber.copy(alpha = 0.45f))
+        colors = CardDefaults.cardColors(containerColor = palette.cardElevated),
+        border = BorderStroke(1.dp, palette.darkSecondary.copy(alpha = 0.45f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -574,12 +591,12 @@ private fun ModelMergeStudioCard(
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = StudioAmber
+                        tint = palette.darkSecondary
                     )
                     Text(
                         text = "INSTALLED & MERGED MODELS",
                         style = MaterialTheme.typography.labelMedium,
-                        color = StudioAmber
+                        color = palette.darkSecondary
                     )
                 }
                 Surface(
@@ -598,7 +615,7 @@ private fun ModelMergeStudioCard(
             Text(
                 text = "Gemma 3, Dolphin 2.9, Qwen 2.5 & Gemini are configured. Tap any model to run solo, or select Shahgee Fusion to merge the best strengths of all active models.",
                 style = MaterialTheme.typography.bodySmall,
-                color = StudioTextSecondary
+                color = palette.darkTextSecondary
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -607,10 +624,10 @@ private fun ModelMergeStudioCard(
                     Surface(
                         onClick = { onSelectModel(profile.id) },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) StudioCyan.copy(alpha = 0.14f) else StudioCard,
+                        color = if (isSelected) palette.darkPrimary.copy(alpha = 0.14f) else palette.card,
                         border = BorderStroke(
                             1.dp,
-                            if (isSelected) StudioCyan else StudioBorder.copy(alpha = 0.7f)
+                            if (isSelected) palette.darkPrimary else palette.darkBorder.copy(alpha = 0.7f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -635,20 +652,20 @@ private fun ModelMergeStudioCard(
                                     Text(
                                         text = profile.displayName,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = if (isSelected) StudioCyan else StudioTextPrimary
+                                        color = if (isSelected) palette.darkPrimary else palette.darkTextPrimary
                                     )
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
                                         color = if (profile.isMergedEnsemble) {
-                                            StudioAmber.copy(alpha = 0.2f)
+                                            palette.darkSecondary.copy(alpha = 0.2f)
                                         } else {
-                                            StudioNight.copy(alpha = 0.7f)
+                                            palette.night.copy(alpha = 0.7f)
                                         }
                                     ) {
                                         Text(
                                             text = profile.shortBadge,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (profile.isMergedEnsemble) StudioAmber else StudioTextSecondary,
+                                            color = if (profile.isMergedEnsemble) palette.darkSecondary else palette.darkTextSecondary,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -656,19 +673,19 @@ private fun ModelMergeStudioCard(
                                 Text(
                                     text = profile.roleSummary,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = StudioTextSecondary
+                                    color = palette.darkTextSecondary
                                 )
                                 Text(
                                     text = "Tag: ${profile.googleApiModelId ?: profile.localModelTag} • ${profile.strengths}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = StudioTextMuted
+                                    color = palette.darkTextMuted
                                 )
                             }
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
                                     contentDescription = "Selected model",
-                                    tint = StudioCyan,
+                                    tint = palette.darkPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -685,13 +702,13 @@ private fun ModelMergeStudioCard(
                     Icon(
                         imageVector = Icons.Rounded.Hub,
                         contentDescription = null,
-                        tint = StudioCyan,
+                        tint = palette.darkPrimary,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "SHAHGEE FUSION MIX (MODELS TO MERGE)",
                         style = MaterialTheme.typography.labelMedium,
-                        color = StudioCyan
+                        color = palette.darkPrimary
                     )
                 }
                 FlowRow(
@@ -708,10 +725,10 @@ private fun ModelMergeStudioCard(
                                 .heightIn(min = 48.dp)
                                 .testTag("merge_member_chip_${member.id}"),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = StudioCard,
-                                labelColor = StudioTextSecondary,
-                                selectedContainerColor = StudioAmber.copy(alpha = 0.18f),
-                                selectedLabelColor = StudioAmber
+                                containerColor = palette.card,
+                                labelColor = palette.darkTextSecondary,
+                                selectedContainerColor = palette.darkSecondary.copy(alpha = 0.18f),
+                                selectedLabelColor = palette.darkSecondary
                             )
                         )
                     }
@@ -722,7 +739,7 @@ private fun ModelMergeStudioCard(
                 Text(
                     text = "LOCAL OLLAMA / OPENAI BRIDGE (OPTIONAL)",
                     style = MaterialTheme.typography.labelMedium,
-                    color = StudioAmber
+                    color = palette.darkSecondary
                 )
                 OutlinedTextField(
                     value = serverUrlDraft,
@@ -731,16 +748,16 @@ private fun ModelMergeStudioCard(
                         .fillMaxWidth()
                         .testTag("local_server_url_input"),
                     label = { Text("Local/LAN Endpoint URL") },
-                    placeholder = { Text("http://127.0.0.1:11434", color = StudioTextMuted) },
+                    placeholder = { Text("http://127.0.0.1:11434", color = palette.darkTextMuted) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = StudioCard,
-                        unfocusedContainerColor = StudioCard,
-                        focusedBorderColor = StudioCyan,
-                        unfocusedBorderColor = StudioBorder,
-                        focusedTextColor = StudioTextPrimary,
-                        unfocusedTextColor = StudioTextPrimary
+                        focusedContainerColor = palette.card,
+                        unfocusedContainerColor = palette.card,
+                        focusedBorderColor = palette.darkPrimary,
+                        unfocusedBorderColor = palette.darkBorder,
+                        focusedTextColor = palette.darkTextPrimary,
+                        unfocusedTextColor = palette.darkTextPrimary
                     )
                 )
                 Row(
@@ -769,7 +786,7 @@ private fun ModelMergeStudioCard(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
-                                color = StudioNight
+                                color = palette.night
                             )
                             Spacer(Modifier.width(8.dp))
                             Text("Scanning...")
@@ -788,7 +805,7 @@ private fun ModelMergeStudioCard(
                     Text(
                         text = localServerStatus,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (discoveredLocalModels.isNotEmpty()) StudioMint else StudioTextSecondary
+                        color = if (discoveredLocalModels.isNotEmpty()) StudioMint else palette.darkTextSecondary
                     )
                 }
             }
@@ -803,6 +820,7 @@ private fun BrainConfigManifestCard(
     onSaveDirective: (String) -> Unit,
     onResetDirective: () -> Unit
 ) {
+    val palette = StudioTheme.palette
     val activeValue = customDirective.ifBlank { brainConfig.defaultDirective }
     var draftDirective by remember(activeValue) { mutableStateOf(activeValue) }
 
@@ -811,8 +829,8 @@ private fun BrainConfigManifestCard(
             .fillMaxWidth()
             .testTag("brain_manifest_card"),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = StudioCardElevated),
-        border = BorderStroke(1.dp, StudioCyan.copy(alpha = 0.4f))
+        colors = CardDefaults.cardColors(containerColor = palette.cardElevated),
+        border = BorderStroke(1.dp, palette.darkPrimary.copy(alpha = 0.4f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -830,12 +848,12 @@ private fun BrainConfigManifestCard(
                     Icon(
                         imageVector = Icons.Rounded.Psychology,
                         contentDescription = null,
-                        tint = StudioCyan
+                        tint = palette.darkPrimary
                     )
                     Text(
                         text = "BRAIN.MD CONFIGURATION",
                         style = MaterialTheme.typography.labelMedium,
-                        color = StudioCyan
+                        color = palette.darkPrimary
                     )
                 }
                 Surface(
@@ -854,17 +872,17 @@ private fun BrainConfigManifestCard(
             Text(
                 text = "${brainConfig.brainName} • ${brainConfig.brainModels}",
                 style = MaterialTheme.typography.titleSmall,
-                color = StudioTextPrimary
+                color = palette.darkTextPrimary
             )
             Text(
                 text = "Gemini Model: ${ShahgeeConfig.defaultPersona.modelId} (temp ${ShahgeeConfig.defaultPersona.temperature})",
                 style = MaterialTheme.typography.bodySmall,
-                color = StudioAmber
+                color = palette.darkSecondary
             )
             Text(
                 text = "Persona Traits: ${ShahgeeConfig.defaultPersona.behavioralTraits.joinToString(" • ")}",
                 style = MaterialTheme.typography.bodySmall,
-                color = StudioTextSecondary
+                color = palette.darkTextSecondary
             )
 
             OutlinedTextField(
@@ -878,12 +896,12 @@ private fun BrainConfigManifestCard(
                 maxLines = 4,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = StudioCard,
-                    unfocusedContainerColor = StudioCard,
-                    focusedBorderColor = StudioCyan,
-                    unfocusedBorderColor = StudioBorder,
-                    focusedTextColor = StudioTextPrimary,
-                    unfocusedTextColor = StudioTextPrimary
+                    focusedContainerColor = palette.card,
+                    unfocusedContainerColor = palette.card,
+                    focusedBorderColor = palette.darkPrimary,
+                    unfocusedBorderColor = palette.darkBorder,
+                    focusedTextColor = palette.darkTextPrimary,
+                    unfocusedTextColor = palette.darkTextPrimary
                 )
             )
 
@@ -920,14 +938,14 @@ private fun BrainConfigManifestCard(
                 Text(
                     text = "CONFIGURED DEPENDENCIES",
                     style = MaterialTheme.typography.labelMedium,
-                    color = StudioAmber
+                    color = palette.darkSecondary
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     brainConfig.dependencies.forEach { dep ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = StudioCard,
-                            border = BorderStroke(1.dp, StudioBorder.copy(alpha = 0.6f))
+                            color = palette.card,
+                            border = BorderStroke(1.dp, palette.darkBorder.copy(alpha = 0.6f))
                         ) {
                             Row(
                                 modifier = Modifier
@@ -940,12 +958,12 @@ private fun BrainConfigManifestCard(
                                     Text(
                                         text = "${dep.layer} • ${dep.library}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = StudioTextPrimary
+                                        color = palette.darkTextPrimary
                                     )
                                     Text(
                                         text = dep.purpose,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = StudioTextSecondary
+                                        color = palette.darkTextSecondary
                                     )
                                 }
                                 Row(
@@ -979,6 +997,7 @@ private fun MemoryVaultContent(
     onTogglePin: (MemoryEntity) -> Unit,
     onDeleteMemory: (Long) -> Unit
 ) {
+    val palette = StudioTheme.palette
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val filtered = remember(memories, searchQuery) {
         if (searchQuery.isBlank()) {
@@ -1004,23 +1023,23 @@ private fun MemoryVaultContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("memory_search_input"),
-                placeholder = { Text("Search stored knowledge & briefs...", color = StudioTextMuted) },
+                placeholder = { Text("Search stored knowledge & briefs...", color = palette.darkTextMuted) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = StudioCyan
+                        tint = palette.darkPrimary
                     )
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = StudioCard,
-                    unfocusedContainerColor = StudioCard,
-                    focusedBorderColor = StudioCyan,
-                    unfocusedBorderColor = StudioBorder,
-                    focusedTextColor = StudioTextPrimary,
-                    unfocusedTextColor = StudioTextPrimary
+                    focusedContainerColor = palette.card,
+                    unfocusedContainerColor = palette.card,
+                    focusedBorderColor = palette.darkPrimary,
+                    unfocusedBorderColor = palette.darkBorder,
+                    focusedTextColor = palette.darkTextPrimary,
+                    unfocusedTextColor = palette.darkTextPrimary
                 )
             )
         }
@@ -1029,8 +1048,8 @@ private fun MemoryVaultContent(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = StudioCard),
-                    border = BorderStroke(1.dp, StudioBorder)
+                    colors = CardDefaults.cardColors(containerColor = palette.card),
+                    border = BorderStroke(1.dp, palette.darkBorder)
                 ) {
                     Column(
                         modifier = Modifier
@@ -1042,12 +1061,12 @@ private fun MemoryVaultContent(
                         Text(
                             text = "No matching memory entries",
                             style = MaterialTheme.typography.titleMedium,
-                            color = StudioTextPrimary
+                            color = palette.darkTextPrimary
                         )
                         Text(
                             text = "Tap + to add a local knowledge note or save Shahgee outputs from any workspace.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = StudioTextSecondary
+                            color = palette.darkTextSecondary
                         )
                     }
                 }
@@ -1057,11 +1076,11 @@ private fun MemoryVaultContent(
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (item.isPinned) StudioCardElevated else StudioCard
+                        containerColor = if (item.isPinned) palette.cardElevated else palette.card
                     ),
                     border = BorderStroke(
                         1.dp,
-                        if (item.isPinned) StudioAmber.copy(alpha = 0.55f) else StudioBorder
+                        if (item.isPinned) palette.darkSecondary.copy(alpha = 0.55f) else palette.darkBorder
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1080,33 +1099,37 @@ private fun MemoryVaultContent(
                                 Text(
                                     text = item.category.uppercase(),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = StudioCyan
+                                    color = palette.darkPrimary
                                 )
                                 Text(
                                     text = item.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = StudioTextPrimary
+                                    color = palette.darkTextPrimary
                                 )
                             }
                             Row {
                                 IconButton(
                                     onClick = { onTogglePin(item) },
-                                    modifier = Modifier.heightIn(min = 48.dp)
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("memory_pin_${item.id}")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.PushPin,
                                         contentDescription = if (item.isPinned) "Unpin note" else "Pin note",
-                                        tint = if (item.isPinned) StudioAmber else StudioTextMuted
+                                        tint = if (item.isPinned) palette.darkSecondary else palette.darkTextMuted
                                     )
                                 }
                                 IconButton(
                                     onClick = { onDeleteMemory(item.id) },
-                                    modifier = Modifier.heightIn(min = 48.dp)
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("memory_delete_${item.id}")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "Delete note",
-                                        tint = StudioTextMuted
+                                        tint = palette.darkTextMuted
                                     )
                                 }
                             }
@@ -1114,7 +1137,7 @@ private fun MemoryVaultContent(
                         Text(
                             text = item.content,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = StudioTextSecondary
+                            color = palette.darkTextSecondary
                         )
                     }
                 }
@@ -1129,17 +1152,27 @@ private fun SettingsWorkspaceContent(
     settings: StudioSettings,
     isSpeechAvailable: Boolean,
     isLiveGeminiEnabled: Boolean,
+    isPlayingAliVoice: Boolean,
+    cachedWorkspaceCount: Int,
     onSetAutoSpeak: (Boolean) -> Unit,
     onSetHologramPulse: (Boolean) -> Unit,
+    onSetUseAliHologram: (Boolean) -> Unit,
+    onToggleAliVoiceClick: () -> Unit,
     onSetPreferredLocale: (String) -> Unit,
     onPinStudioToHome: () -> Unit,
-    onPinChatToHome: () -> Unit
+    onPinChatToHome: () -> Unit,
+    onOpenVoiceSettingsClick: () -> Unit,
+    onClearWorkspaceCache: () -> Unit,
+    onSyncWorkspaceCache: () -> Unit,
+    onSetDynamicWorkspacePalette: (Boolean) -> Unit
 ) {
+    val palette = StudioTheme.palette
     val locales = listOf(
         "en-US" to "English (US)",
         "en-GB" to "English (UK)",
         "ur-PK" to "Urdu (Pakistan)"
     )
+    var showClearCacheConfirm by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1149,8 +1182,8 @@ private fun SettingsWorkspaceContent(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = StudioCardElevated),
-                border = BorderStroke(1.dp, StudioCyan.copy(alpha = 0.45f)),
+                colors = CardDefaults.cardColors(containerColor = palette.cardElevated),
+                border = BorderStroke(1.dp, palette.darkPrimary.copy(alpha = 0.45f)),
                 modifier = Modifier.testTag("home_screen_install_card")
             ) {
                 Column(
@@ -1164,18 +1197,18 @@ private fun SettingsWorkspaceContent(
                         Icon(
                             imageVector = Icons.Rounded.AddToHomeScreen,
                             contentDescription = null,
-                            tint = StudioCyan
+                            tint = palette.darkPrimary
                         )
                         Text(
                             text = "MOBILE HOME SCREEN INSTALL",
                             style = MaterialTheme.typography.labelMedium,
-                            color = StudioCyan
+                            color = palette.darkPrimary
                         )
                     }
                     Text(
                         text = "Pin ALiRaZa Studio or a direct Shahgee Chat icon permanently onto your mobile home screen.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = StudioTextSecondary
+                        color = palette.darkTextSecondary
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1209,8 +1242,104 @@ private fun SettingsWorkspaceContent(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = StudioCard),
-                border = BorderStroke(1.dp, StudioBorder)
+                colors = CardDefaults.cardColors(containerColor = palette.cardElevated),
+                border = BorderStroke(1.dp, palette.darkSecondary.copy(alpha = 0.4f)),
+                modifier = Modifier.testTag("local_cache_storage_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Storage,
+                                contentDescription = null,
+                                tint = palette.darkSecondary
+                            )
+                            Text(
+                                text = "LOCAL CACHE & STORAGE",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.darkSecondary
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (cachedWorkspaceCount > 0) StudioMint.copy(alpha = 0.16f) else palette.card
+                        ) {
+                            Text(
+                                text = "$cachedWorkspaceCount / ${WorkspaceCatalog.all.size} CACHED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (cachedWorkspaceCount > 0) StudioMint else palette.darkTextMuted,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .testTag("settings_cached_count_label")
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (cachedWorkspaceCount > 0) {
+                            "Room stores workspace metadata, access counts, and recent AI snippets locally for offline Dashboard access."
+                        } else {
+                            "Local Room workspace cache is cleared. Rebuild anytime to re-cache workspace metadata for offline use."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.darkTextSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showClearCacheConfirm = true },
+                            enabled = cachedWorkspaceCount > 0,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_clear_cache_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Clear Cache")
+                        }
+                        Button(
+                            onClick = onSyncWorkspaceCache,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_sync_cache_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (cachedWorkspaceCount == 0) "Rebuild Cache" else "Sync Cache")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = palette.card),
+                border = BorderStroke(1.dp, palette.darkBorder)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1221,12 +1350,12 @@ private fun SettingsWorkspaceContent(
                     Text(
                         text = "AI ENGINE STATUS",
                         style = MaterialTheme.typography.labelMedium,
-                        color = StudioAmber
+                        color = palette.darkSecondary
                     )
                     Text(
                         text = "Active Profile: ${activeModelProfile.displayName}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = StudioCyan
+                        color = palette.darkPrimary
                     )
                     Text(
                         text = when {
@@ -1240,7 +1369,7 @@ private fun SettingsWorkspaceContent(
                                 "Sample Preview Mode: Set GEMINI_API_KEY in Secrets or configure Ollama URL in AI Brain"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isLiveGeminiEnabled || hasLocal) StudioMint else StudioTextSecondary
+                        color = if (isLiveGeminiEnabled || hasLocal) StudioMint else palette.darkTextSecondary
                     )
                 }
             }
@@ -1249,8 +1378,66 @@ private fun SettingsWorkspaceContent(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = StudioCard),
-                border = BorderStroke(1.dp, StudioBorder)
+                colors = CardDefaults.cardColors(containerColor = palette.card),
+                border = BorderStroke(1.dp, palette.darkBorder),
+                modifier = Modifier.testTag("theme_appearance_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = null,
+                            tint = palette.darkPrimary
+                        )
+                        Text(
+                            text = "WORKSPACE COLOR PALETTE",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.darkPrimary
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Dynamic workspace theme",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.darkTextPrimary
+                            )
+                            Text(
+                                text = if (settings.dynamicWorkspacePalette) {
+                                    "Active: ${palette.paletteName} • Shifts colors per workspace"
+                                } else {
+                                    "Paused • Locked to Cosmic Indigo default"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.darkTextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = settings.dynamicWorkspacePalette,
+                            onCheckedChange = onSetDynamicWorkspacePalette,
+                            modifier = Modifier.testTag("switch_dynamic_palette")
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = palette.card),
+                border = BorderStroke(1.dp, palette.darkBorder)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1259,7 +1446,7 @@ private fun SettingsWorkspaceContent(
                     Text(
                         text = "VOICE & HOLOGRAM",
                         style = MaterialTheme.typography.labelMedium,
-                        color = StudioAmber
+                        color = palette.darkSecondary
                     )
 
                     Row(
@@ -1271,12 +1458,12 @@ private fun SettingsWorkspaceContent(
                             Text(
                                 text = "Auto-speak Shahgee replies",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = StudioTextPrimary
+                                color = palette.darkTextPrimary
                             )
                             Text(
                                 text = "Use Android Text-to-Speech after responses arrive",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = StudioTextSecondary
+                                color = palette.darkTextSecondary
                             )
                         }
                         Switch(
@@ -1295,12 +1482,12 @@ private fun SettingsWorkspaceContent(
                             Text(
                                 text = "Hologram pulse ring",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = StudioTextPrimary
+                                color = palette.darkTextPrimary
                             )
                             Text(
                                 text = "Ambient orbital animation around Shahgee core",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = StudioTextSecondary
+                                color = palette.darkTextSecondary
                             )
                         }
                         Switch(
@@ -1310,11 +1497,81 @@ private fun SettingsWorkspaceContent(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ali Raza Hologram portrait",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.darkTextPrimary
+                            )
+                            Text(
+                                text = "Display Ali Hologram in Dashboard & Chat avatars",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.darkTextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = settings.useAliHologram,
+                            onCheckedChange = onSetUseAliHologram,
+                            modifier = Modifier.testTag("switch_ali_hologram")
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onToggleAliVoiceClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_play_ali_voice_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlayingAliVoice) Icons.Rounded.Stop else Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = if (isPlayingAliVoice) palette.darkSecondary else palette.darkPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (isPlayingAliVoice) "Stop Installed Ali Voice" else "Play Installed Ali Voice",
+                            color = if (isPlayingAliVoice) palette.darkSecondary else palette.darkPrimary
+                        )
+                    }
+
+                    val currentVoiceProfile = VoiceProfileCatalog.findById(settings.voiceProfileId)
+                    val currentResponsiveness = if (settings.voiceResponsivenessMode == "custom") {
+                        "Custom"
+                    } else {
+                        com.example.domain.VoiceResponsivenessCatalog.findById(settings.voiceResponsivenessMode).label
+                    }
+                    Button(
+                        onClick = onOpenVoiceSettingsClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_open_voice_studio_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Shahgee Voice Configuration (${currentVoiceProfile.name} • ${String.format(java.util.Locale.US, "%.2fx", settings.voiceSpeechRate)} / ${String.format(java.util.Locale.US, "%.2fx", settings.voicePitch)} • $currentResponsiveness)"
+                        )
+                    }
+
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = "Voice & TTS Locale",
                             style = MaterialTheme.typography.titleSmall,
-                            color = StudioTextPrimary
+                            color = palette.darkTextPrimary
                         )
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             locales.forEach { (tag, label) ->
@@ -1324,8 +1581,8 @@ private fun SettingsWorkspaceContent(
                                     label = { Text(label) },
                                     modifier = Modifier.heightIn(min = 48.dp),
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = StudioCyan.copy(alpha = 0.2f),
-                                        selectedLabelColor = StudioCyan
+                                        selectedContainerColor = palette.darkPrimary.copy(alpha = 0.2f),
+                                        selectedLabelColor = palette.darkPrimary
                                     )
                                 )
                             }
@@ -1339,11 +1596,48 @@ private fun SettingsWorkspaceContent(
                             "Device SpeechRecognizer service: Not available on this device/emulator (text input remains active)"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = StudioTextMuted
+                        color = palette.darkTextMuted
                     )
                 }
             }
         }
+    }
+
+    if (showClearCacheConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearCacheConfirm = false },
+            containerColor = palette.card,
+            modifier = Modifier.testTag("confirm_clear_cache_dialog"),
+            title = { Text("Clear Workspace Cache?", color = palette.darkTextPrimary) },
+            text = {
+                Text(
+                    text = "This removes all $cachedWorkspaceCount cached Room workspace metadata records, open counts, and saved snippets to free storage. Your Memory Vault notes and settings stay intact.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.darkTextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearWorkspaceCache()
+                        showClearCacheConfirm = false
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_clear_cache_button")
+                ) {
+                    Text("Clear Cache")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showClearCacheConfirm = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -1352,14 +1646,15 @@ private fun AddMemoryDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, String, String) -> Unit
 ) {
+    val palette = StudioTheme.palette
     var title by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("Knowledge") }
     var content by rememberSaveable { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = StudioCard,
-        title = { Text("Add to Memory Vault", color = StudioTextPrimary) },
+        containerColor = palette.card,
+        title = { Text("Add to Memory Vault", color = palette.darkTextPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(

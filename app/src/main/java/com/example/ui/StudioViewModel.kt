@@ -11,6 +11,8 @@ import com.example.data.local.MemoryEntity
 import com.example.data.local.MemoryRepository
 import com.example.data.local.SettingsRepository
 import com.example.data.local.StudioSettings
+import com.example.data.local.WorkspaceCacheRepository
+import com.example.data.local.WorkspaceMetadataEntity
 import com.example.domain.ShahgeeModelCatalog
 import com.example.domain.WorkspaceCatalog
 import kotlinx.coroutines.CancellationException
@@ -43,7 +45,8 @@ class StudioViewModel(
     private val aiRepository: AiRepository,
     private val memoryRepository: MemoryRepository,
     private val settingsRepository: SettingsRepository,
-    private val brainConfigRepository: BrainConfigRepository
+    private val brainConfigRepository: BrainConfigRepository,
+    private val workspaceCacheRepository: WorkspaceCacheRepository
 ) : ViewModel() {
 
     private val _selectedTitle = MutableStateFlow("Dashboard")
@@ -100,20 +103,114 @@ class StudioViewModel(
             initialValue = StudioSettings()
         )
 
+    val cachedWorkspaces: StateFlow<List<WorkspaceMetadataEntity>> = workspaceCacheRepository.cachedWorkspaces
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
     val isLiveGeminiEnabled: Boolean
         get() = aiRepository.isLiveGeminiEnabled
 
     init {
         viewModelScope.launch {
-            memoryRepository.ensureStarterNotes()
-            val loadedBrain = brainConfigRepository.loadBrainConfig()
-            _brainConfig.value = loadedBrain
+            runCatching {
+                settingsRepository.ensureDefaultSettingsInitialized()
+                val savedWorkspaceId = settingsRepository.settings.first().activeWorkspaceId
+                if (savedWorkspaceId.isNotBlank()) {
+                    WorkspaceCatalog.findById(savedWorkspaceId)?.let { module ->
+                        _selectedTitle.value = module.title
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            runCatching { memoryRepository.ensureStarterNotes() }
+        }
+        viewModelScope.launch {
+            runCatching { workspaceCacheRepository.syncWorkspaceCatalog() }
+        }
+        viewModelScope.launch {
+            runCatching { brainConfigRepository.loadBrainConfig() }
+                .onSuccess { loadedBrain -> _brainConfig.value = loadedBrain }
+        }
+    }
+
+    fun selectWorkspace(module: com.example.domain.WorkspaceModule) {
+        _selectedTitle.value = module.title
+        _statusText.value = "${module.title} workspace selected."
+        viewModelScope.launch {
+            settingsRepository.setActiveWorkspaceId(module.id)
         }
     }
 
     fun selectWorkspace(title: String) {
         _selectedTitle.value = title
         _statusText.value = "$title workspace selected."
+    }
+
+    fun selectWorkspacePalette(workspaceId: String?) {
+        val cleaned = workspaceId?.trim().orEmpty()
+        viewModelScope.launch {
+            settingsRepository.setActiveWorkspaceId(cleaned)
+        }
+        if (cleaned.isEmpty()) {
+            _selectedTitle.value = "Dashboard"
+            _statusText.value = "Studio Default color palette active."
+            _savedBanner.value = "Theme reset to Cosmic Indigo (Studio Default)."
+        } else {
+            val module = WorkspaceCatalog.findById(cleaned)
+            val palette = com.example.ui.theme.WorkspacePaletteCatalog.forWorkspace(cleaned)
+            if (module != null) {
+                _selectedTitle.value = module.title
+                _statusText.value = "${module.title} (${palette.paletteName}) theme active."
+                _savedBanner.value = "Active theme: ${palette.paletteName} (${module.shortTag})"
+            }
+        }
+    }
+
+    fun setDynamicWorkspacePalette(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setDynamicWorkspacePalette(enabled)
+            _savedBanner.value = if (enabled) {
+                "Dynamic workspace color palettes enabled."
+            } else {
+                "Dynamic palettes paused (using Cosmic Indigo)."
+            }
+        }
+    }
+
+    fun recordWorkspaceOpened(workspaceId: String) {
+        viewModelScope.launch {
+            workspaceCacheRepository.recordWorkspaceOpened(workspaceId)
+        }
+    }
+
+    fun clearWorkspaceCache() {
+        viewModelScope.launch {
+            runCatching { workspaceCacheRepository.clearCache() }
+                .onSuccess {
+                    _statusText.value = "Local workspace cache cleared."
+                    _savedBanner.value = "Cleared local Room workspace cache to free storage."
+                }
+                .onFailure { error ->
+                    _savedBanner.value = "Unable to clear cache: ${error.localizedMessage ?: "unknown error"}"
+                }
+        }
+    }
+
+    fun syncWorkspaceCache() {
+        viewModelScope.launch {
+            runCatching { workspaceCacheRepository.syncWorkspaceCatalog() }
+                .onSuccess {
+                    _statusText.value = "Room workspace cache synced (${WorkspaceCatalog.all.size} modules)."
+                    _savedBanner.value = "Synced ${WorkspaceCatalog.all.size} workspaces to Room cache."
+                }
+                .onFailure { error ->
+                    _savedBanner.value = "Cache sync failed: ${error.localizedMessage ?: "unknown error"}"
+                }
+        }
     }
 
     fun updateStatus(message: String) {
@@ -227,6 +324,9 @@ class StudioViewModel(
                     localServerUrl = currentSettings.localServerUrl
                 )
                 _aiState.value = AiUiState.Success(response)
+                if (workspaceId != null) {
+                    workspaceCacheRepository.cacheWorkspaceSnippet(workspaceId, response.content)
+                }
                 _statusText.value = if (response.isSampleMode) {
                     "Sample response ready (${response.modelBadge}) in $workspaceTitle."
                 } else {
@@ -365,8 +465,104 @@ class StudioViewModel(
         viewModelScope.launch { settingsRepository.setHologramPulse(enabled) }
     }
 
+    fun setUseAliHologram(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setUseAliHologram(enabled)
+            _savedBanner.value = if (enabled) {
+                "Ali Hologram active."
+            } else {
+                "Shahgee Core hologram active."
+            }
+        }
+    }
+
     fun setPreferredLocale(localeTag: String) {
         viewModelScope.launch { settingsRepository.setPreferredLocale(localeTag) }
+    }
+
+    fun selectVoiceProfile(profileId: String) {
+        val profile = com.example.domain.VoiceProfileCatalog.findById(profileId)
+        viewModelScope.launch {
+            settingsRepository.setVoiceProfile(
+                profileId = profile.id,
+                speechRate = profile.speechRate,
+                pitch = profile.pitch
+            )
+            _statusText.value = "Voice profile set to ${profile.name}."
+            _savedBanner.value = "Voice Profile: ${profile.name} (${String.format(java.util.Locale.US, "%.2fx", profile.speechRate)})"
+        }
+    }
+
+    fun setVoiceSpeechRate(rate: Float) {
+        viewModelScope.launch { settingsRepository.setVoiceSpeechRate(rate) }
+    }
+
+    fun setVoicePitch(pitch: Float) {
+        viewModelScope.launch { settingsRepository.setVoicePitch(pitch) }
+    }
+
+    fun setSystemVoiceName(voiceName: String) {
+        viewModelScope.launch {
+            settingsRepository.setSystemVoiceName(voiceName)
+            _savedBanner.value = if (voiceName.isBlank()) {
+                "System voice set to Auto Match."
+            } else {
+                "Device TTS voice updated."
+            }
+        }
+    }
+
+    fun resetVoiceSettings() {
+        viewModelScope.launch {
+            settingsRepository.resetVoiceTuning()
+            _savedBanner.value = "Shahgee Voice Configuration reset to defaults."
+        }
+    }
+
+    fun selectVoiceResponsivenessMode(modeId: String) {
+        val preset = com.example.domain.VoiceResponsivenessCatalog.findById(modeId)
+        viewModelScope.launch {
+            settingsRepository.setVoiceResponsivenessPreset(
+                modeId = preset.id,
+                responseDelayMs = preset.responseDelayMs,
+                silenceTimeoutMs = preset.silenceTimeoutMs
+            )
+            _statusText.value = "Voice responsiveness set to ${preset.label}."
+            _savedBanner.value = "Responsiveness: ${preset.label} (${preset.responseDelayMs} ms lag)"
+        }
+    }
+
+    fun setVoiceResponseDelayMs(delayMs: Int) {
+        viewModelScope.launch { settingsRepository.setVoiceResponseDelayMs(delayMs) }
+    }
+
+    fun setVoiceSilenceTimeoutMs(timeoutMs: Long) {
+        viewModelScope.launch { settingsRepository.setVoiceSilenceTimeoutMs(timeoutMs) }
+    }
+
+    fun setVoiceBargeInEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setVoiceBargeInEnabled(enabled) }
+    }
+
+    fun setConciseVoiceReplies(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setConciseVoiceReplies(enabled) }
+    }
+
+    fun togglePinnedWorkspace(workspaceId: String) {
+        val workspaceTitle = WorkspaceCatalog.findById(workspaceId)?.title ?: workspaceId
+        viewModelScope.launch {
+            val current = settingsRepository.settings.first().pinnedWorkspaceIds.toMutableList()
+            val wasPinned = current.remove(workspaceId)
+            if (!wasPinned) {
+                current.add(0, workspaceId)
+            }
+            settingsRepository.setPinnedWorkspaces(current)
+            _savedBanner.value = if (wasPinned) {
+                "Unpinned $workspaceTitle from Quick Actions."
+            } else {
+                "Pinned $workspaceTitle to Quick Actions."
+            }
+        }
     }
 
     fun saveBrainDirective(directive: String) {
@@ -387,7 +583,8 @@ class StudioViewModel(
         private val aiRepository: AiRepository,
         private val memoryRepository: MemoryRepository,
         private val settingsRepository: SettingsRepository,
-        private val brainConfigRepository: BrainConfigRepository
+        private val brainConfigRepository: BrainConfigRepository,
+        private val workspaceCacheRepository: WorkspaceCacheRepository
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -395,7 +592,8 @@ class StudioViewModel(
                 aiRepository = aiRepository,
                 memoryRepository = memoryRepository,
                 settingsRepository = settingsRepository,
-                brainConfigRepository = brainConfigRepository
+                brainConfigRepository = brainConfigRepository,
+                workspaceCacheRepository = workspaceCacheRepository
             ) as T
         }
     }
