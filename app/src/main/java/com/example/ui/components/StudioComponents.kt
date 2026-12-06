@@ -363,7 +363,7 @@ fun AiNoticeBanner(
                     color = palette.darkSecondary
                 )
                 Text(
-                    text = "Set GEMINI_API_KEY in Secrets (for Gemini & Gemma 3) or add a local Ollama/OpenAI URL in AI Brain (for Gemma, Dolphin & Qwen 2.5).",
+                    text =   local Ollama/OpenAI URL in AI Brain (for Gemma, Dolphin & Qwen 2.5).",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.darkTextSecondary
                 )
