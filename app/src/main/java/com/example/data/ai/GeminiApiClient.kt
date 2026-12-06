@@ -13,13 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-
-class GeminiApiClient(
-    private val apiKey: String = BuildConfig.GEMINI_API_KEY,
-    private val httpClient: OkHttpClient = defaultHttpClient()
-) {
-    val isConfigured: Boolean
-        get() = apiKey.isNotBlank() && apiKey != PLACEHOLDER_KEY
+ {
 
     suspend fun generateContent(
         prompt: String,
