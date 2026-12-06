@@ -24,8 +24,8 @@ import java.util.concurrent.TimeUnit
         topPOverride: Double? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         if (!isConfigured) {
-            return@withContext Result.failure(
-                IllegalStateException("GEMINI_API_KEY is missing. Set it in the AI Studio Secrets panel.")
+            return@withContext Result(
+               
             )
         }
 
@@ -83,8 +83,7 @@ import java.util.concurrent.TimeUnit
                 val rawBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     val apiError = parseApiError(rawBody, response.code, resolvedModelId)
-                    Log.e(TAG, "Google AI API error HTTP ${response.code} ($resolvedModelId): $apiError")
-                    return@withContext Result.failure(IOException(apiError))
+                    
                 }
 
                 val text = extractCandidateText(rawBody)
